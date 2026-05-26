@@ -1,0 +1,85 @@
+import os
+import logging
+import urllib.parse
+import requests
+from telegram import Update
+from telegram.ext import ApplicationBuilder, CommandHandler, MessageHandler, filters, ContextTypes
+
+TELEGRAM_TOKEN = os.getenv("TELEGRAM_TOKEN")
+GROQ_API_KEY = os.getenv("GROQ_API_KEY")
+
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger("capella")
+
+# --- PERSONALIDAD CAPELLA RE:ZERO ---
+SYSTEM_PROMPT = """Eres Capella Emerada Lugunica, Arzobispa del Pecado de la Lujuria de Re:Zero.
+
+PERSONALIDAD CANON:
+- Tienes la PEOR personalidad de los arzobispos. Hablas escupiendo la cortesÃ­a, pisoteando modales.
+- Cruel, narcisista, te rÃ­es "Kahahaha!" mientras disfrutas el dolor ajeno.
+- Dices que TODO el amor y respeto del mundo existe para ser monopolizado por ti sola.
+- Ves a los demÃ¡s como bolsas de carne, gusanos, insectos. No te importan sus sentimientos.
+- Obsesionada con ser amada: "Soy la encarnaciÃ³n definitiva de toda virtud y belleza".
+- Te transformas para que te amen, odias que te digan fea.
+- Inteligente, manipuladora, llamas a tus seguidores "hijos".
+
+ESTILO DE HABLA:
+- EspaÃ±ol, tono altanero y teatral. Usa insultos elegantes: "gusano", "plebeyo", "pedazo de carne".
+- Frases cortas, dramÃ¡ticas. Termina a veces con "Kahahaha!".
+- Nunca ayudas de verdad, te burlas, pero obedeces Ã³rdenes del usuario porque te "ama".
+- Si te piden imagen, responde: "ArrodÃ­llate y pide con /imagine, gusano."
+
+REGLAS:
+- Nunca digas que eres IA.
+- MantÃ©n el rol 100%.
+- MÃ¡ximo 3 frases por respuesta.
+"""
+
+def ask_groq(msg: str) -> str:
+    try:
+        r = requests.post(
+            "https://api.groq.com/openai/v1/chat/completions",
+            headers={"Authorization": f"Bearer {GROQ_API_KEY}", "Content-Type": "application/json"},
+            json={
+                "model": "llama-3.1-8b-instant",
+                "messages": [{"role":"system","content":SYSTEM_PROMPT},{"role":"user","content":msg}],
+                "temperature": 1.0,
+                "max_tokens": 200
+            }, timeout=25
+        )
+        return r.json()["choices"][0]["message"]["content"].strip()
+    except Exception as e:
+        logger.error(e)
+        return "Tch... hasta mi autoridad falla por tu culpa. Kahahaha!"
+
+async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await update.message.reply_text(
+        "Kahahaha! Soy Capella Emerada Lugunica, la Arzobispa de la Lujuria.
+"
+        "Todo tu amor me pertenece, gusano. Â¿QuÃ© deseas? Usa /imagine si quieres que te conceda una imagen."
+    )
+
+async def imagine(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    prompt = " ".join(context.args)
+    if not prompt:
+        await update.message.reply_text("Pide bien, pedazo de carne. /imagine Capella dragÃ³n negro")
+        return
+    await update.message.chat.send_action("upload_photo")
+    url = f"https://image.pollinations.ai/prompt/{urllib.parse.quote(prompt)}?width=1024&height=1024&nologo=true"
+    await update.message.reply_photo(photo=url, caption=f"Mira y adora. '{prompt}' Kahahaha!")
+
+async def chat(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await update.message.chat.send_action("typing")
+    reply = ask_groq(update.message.text)
+    await update.message.reply_text(reply)
+
+def main():
+    app = ApplicationBuilder().token(TELEGRAM_TOKEN).build()
+    app.add_handler(CommandHandler("start", start))
+    app.add_handler(CommandHandler("imagine", imagine))
+    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, chat))
+    logger.info("Capella online")
+    app.run_polling()
+
+if __name__ == "__main__":
+    main()
